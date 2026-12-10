@@ -1,0 +1,83 @@
+[hidden] { display: none !important; }
+:root {
+  --fond: #f3f5f8; --carte: #fff; --texte: #1b2430; --doux: #5d6b7c; --bleu: #1f3a5f;
+  --vert: #1e8a4c; --vertc: #e3f4ea; --orange: #c96a00; --orangec: #fdf0e0; --rouge: #b3261e; --rougec: #fbe7e6; --gris: #e6e9ee;
+  font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--fond); color: var(--texte); -webkit-tap-highlight-color: transparent;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+button { font: inherit; cursor: pointer; }
+input, select { font: inherit; font-size: 20px; padding: 12px 14px; border: 1px solid #c5ccd6; border-radius: 12px; background: #fff; color: var(--texte); }
+
+.tete { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 18px; background: var(--bleu); flex-wrap: wrap; }
+.menu { display: flex; gap: 6px; }
+.menu button { border: 0; border-radius: 10px; padding: 12px 18px; background: transparent; color: #cfe0f3; font-size: 19px; font-weight: 600; }
+.menu button.actif { background: #fff; color: var(--bleu); }
+.horloge { color: #fff; font-size: 18px; }
+.horloge b { font-size: 28px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+#date::first-letter { text-transform: uppercase; }
+
+.bandeau { display: block; margin: 12px 18px 0; width: calc(100% - 36px); padding: 16px; border: 0; border-radius: 14px;
+  background: var(--orange); color: #fff; font-size: 20px; font-weight: 600; }
+
+.ecran { padding: 16px 18px 60px; }
+.ajout { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ajout #aNom { flex: 1; min-width: 240px; font-size: 24px; padding: 16px; }
+.rdv { display: flex; align-items: center; gap: 8px; color: var(--doux); font-size: 18px; }
+.rdv input { font-size: 20px; padding: 14px 10px; }
+
+.liste { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.patient { display: flex; align-items: center; gap: 18px; background: var(--carte); border-radius: 16px; padding: 14px 18px;
+  box-shadow: 0 2px 6px rgba(20, 40, 70, .08); border-left: 10px solid var(--vert); }
+.patient.orange { border-left-color: var(--orange); }
+.patient.rouge { border-left-color: var(--rouge); background: var(--rougec); }
+.patient .nom { flex: 1; min-width: 0; }
+.patient .nom b { display: block; font-size: 24px; overflow-wrap: anywhere; }
+.patient .nom span { color: var(--doux); font-size: 16px; }
+.patient .min { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 110px; text-align: right; }
+.patient .min small { display: block; font-size: 14px; font-weight: 500; color: var(--doux); }
+.patient.vert .min { color: var(--vert); }
+.patient.orange .min { color: var(--orange); }
+.patient.rouge .min { color: var(--rouge); }
+.passe { border: 0; border-radius: 14px; background: var(--bleu); color: #fff; font-size: 22px; font-weight: 700; padding: 18px 26px; }
+.passe:active { transform: scale(.97); }
+.vide { text-align: center; color: var(--doux); font-size: 20px; padding: 40px 20px; }
+.resume { color: var(--doux); font-size: 17px; margin-top: 18px; }
+
+.confirm { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: var(--vert); color: #fff; font-size: 22px; font-weight: 600;
+  padding: 16px 26px; border-radius: 16px; z-index: 50; box-shadow: 0 6px 20px rgba(0, 0, 0, .2); text-align: center; max-width: 90vw; }
+.confirm.info { background: #556; }
+
+.voile { position: fixed; inset: 0; background: rgba(10, 20, 35, .55); display: flex; align-items: center; justify-content: center; z-index: 40; padding: 20px; }
+.boite { background: #fff; border-radius: 20px; padding: 26px; width: min(520px, 100%); max-height: 92vh; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+.boite h2 { margin: 0; font-size: 24px; }
+.aide { margin: 0; color: var(--doux); font-size: 16px; line-height: 1.4; }
+.erreur { margin: 6px 0 0; color: var(--rouge); min-height: 1em; font-weight: 600; }
+.actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
+.primaire { border: 0; border-radius: 12px; background: var(--bleu); color: #fff; padding: 12px 22px; font-size: 18px; font-weight: 600; }
+.primaire.grand { padding: 16px 28px; font-size: 22px; }
+.secondaire { border: 1px solid #c5ccd6; border-radius: 12px; background: #fff; color: var(--texte); padding: 10px 18px; font-size: 17px; }
+.secondaire.actif { background: var(--bleu); color: #fff; border-color: var(--bleu); }
+.danger { border: 0; border-radius: 12px; background: var(--rouge); color: #fff; padding: 10px 18px; font-size: 17px; }
+.lien { border: 0; background: none; color: var(--bleu); padding: 8px; font-size: 17px; }
+.petit { font-size: 15px; align-self: center; color: var(--doux); }
+
+h3 { margin: 22px 0 10px; font-size: 20px; }
+.ligne { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.ligne label { display: flex; gap: 8px; align-items: center; font-size: 17px; }
+.carte { background: #fff; border-radius: 14px; padding: 16px 18px; box-shadow: 0 1px 4px rgba(20, 40, 70, .07); margin-bottom: 12px; }
+.chiffres { display: flex; gap: 12px; flex-wrap: wrap; }
+.chiffres div { background: #fff; border-radius: 14px; padding: 12px 18px; min-width: 150px; box-shadow: 0 1px 4px rgba(20, 40, 70, .07); }
+.chiffres b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
+.chiffres span { color: var(--doux); font-size: 15px; }
+table { border-collapse: collapse; width: 100%; background: #fff; border-radius: 12px; overflow: hidden; font-size: 17px; }
+th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--gris); vertical-align: middle; }
+th { background: #eef1f5; font-weight: 600; font-size: 15px; color: var(--doux); }
+td.n { font-variant-numeric: tabular-nums; }
+tr.retire td { color: var(--doux); text-decoration: line-through; }
+.att.vert { color: var(--vert); font-weight: 700; }
+.att.orange { color: var(--orange); font-weight: 700; }
+.att.rouge { color: var(--rouge); font-weight: 700; }
+.note { font-size: 13px; color: var(--orange); }

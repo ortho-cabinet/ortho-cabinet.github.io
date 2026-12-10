@@ -24,6 +24,12 @@
 
   // Noms : espaces en trop retirés ; clé de comparaison sans majuscules ni accents.
   function normaliser(nom) { return String(nom).trim().replace(/\s+/g, ' '); }
+  // Nom tapé tout en minuscules ou tout en majuscules : majuscule au début de chaque mot (et après un tiret).
+  function joli(nom) {
+    const n = normaliser(nom);
+    if (n !== n.toLowerCase() && n !== n.toUpperCase()) return n;
+    return n.toLowerCase().replace(/(^|[\s-])(\S)/g, (t, sep, c) => sep + c.toUpperCase());
+  }
   function cle(nom) { return normaliser(nom).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 
   // Début de l'attente comptée : l'heure du rendez-vous si le patient est arrivé en avance.
@@ -96,7 +102,7 @@
 
   const CALC = {
     jourISO, heureDe, versDate, ajouterJours, versMinutes, dateFr, dureeTexte, semaineDe,
-    normaliser, cle, attente, attenteEnCours, couleur, bilanJour, bilanPeriode, sauvegardeDue, verifierSauvegarde,
+    normaliser, joli, cle, attente, attenteEnCours, couleur, bilanJour, bilanPeriode, sauvegardeDue, verifierSauvegarde,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else racine.CALC = CALC;

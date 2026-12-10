@@ -78,3 +78,11 @@ test('vérification d\'une sauvegarde', () => {
   assert.throws(() => C.verifierSauvegarde({ ...ok, reglages: { ...ok.reglages, rouge: 10 } })); // rouge doit dépasser orange
   assert.throws(() => C.verifierSauvegarde({ ...ok, patients: 'x' }));
 });
+
+test('nom présenté proprement', () => {
+  assert.equal(C.joli('  omar   tazi '), 'Omar Tazi');
+  assert.equal(C.joli('RAYAN EL IDRISSI'), 'Rayan El Idrissi');
+  assert.equal(C.joli('lina ben-salah'), 'Lina Ben-Salah');
+  assert.equal(C.joli("o'neil mcKay"), "o'neil mcKay"); // casse mélangée : gardée telle quelle
+  assert.equal(C.joli('élodie'), 'Élodie');
+});

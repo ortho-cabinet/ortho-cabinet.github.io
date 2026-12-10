@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Salle d'attente">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Salle d'attente</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="tete">
+    <nav class="menu">
+      <button data-ecran="attente" class="actif">Salle d'attente</button>
+      <button data-ecran="bilan">Bilan</button>
+      <button data-ecran="regl" aria-label="Réglages">⚙</button>
+    </nav>
+    <div class="horloge"><span id="date"></span> <b id="heure"></b></div>
+  </header>
+
+  <button id="bandeau" class="bandeau" hidden></button>
+
+  <main id="ecranAttente" class="ecran">
+    <form id="ajout" class="ajout" autocomplete="off">
+      <input id="aNom" list="noms" placeholder="Nom du patient" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+      <label class="rdv">RDV <input id="aRdv" type="time"></label>
+      <button class="primaire grand" type="submit">Ajouter</button>
+    </form>
+    <datalist id="noms"></datalist>
+    <p id="aMsg" class="erreur"></p>
+    <div id="liste" class="liste" aria-live="polite"></div>
+    <p id="vide" class="vide" hidden>Personne n'attend. Tapez le nom d'un patient qui arrive, puis « Ajouter ».</p>
+    <p id="resumeJour" class="resume"></p>
+  </main>
+
+  <main id="ecranBilan" class="ecran" hidden></main>
+  <main id="ecranRegl" class="ecran" hidden></main>
+
+  <div id="confirm" class="confirm" hidden><div id="confirmTexte"></div></div>
+
+  <div id="codeEcran" class="voile" hidden>
+    <form class="boite" id="codeForm" autocomplete="off">
+      <h2 id="codeTitre">Code du responsable</h2>
+      <p id="codeAide" class="aide"></p>
+      <input type="password" id="code1" placeholder="Code" autocomplete="off">
+      <input type="password" id="code2" placeholder="Retapez le code" autocomplete="off" hidden>
+      <p id="codeErreur" class="erreur"></p>
+      <div class="actions">
+        <button type="button" class="lien" id="codeAnnuler">Annuler</button>
+        <button type="submit" class="primaire" id="codeOk">Valider</button>
+      </div>
+      <button type="button" class="lien petit" id="codeOublie">Code oublié</button>
+    </form>
+  </div>
+
+  <div id="dialogue" class="voile" hidden><div class="boite" id="dialogueCorps"></div></div>
+
+  <script src="calcul.js"></script>
+  <script src="donnees.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      const avaitVersion = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        setInterval(() => reg.update().catch(() => {}), 3600 * 1000); // nouvelle version publiée ?
+      }).catch(() => {});
+      // nouvelle version installée : la page se recharge dès que personne ne s'en sert
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!avaitVersion) return;
+        const recharger = () => {
+          const libre = ['dialogue', 'codeEcran'].every((i) => document.getElementById(i).hidden) &&
+            !document.getElementById('aNom').value && !document.getElementById('ecranAttente').hidden;
+          if (libre) location.reload(); else setTimeout(recharger, 30000);
+        };
+        recharger();
+      });
+    }
+  </script>
+</body>
+</html>
