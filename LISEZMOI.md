@@ -3,7 +3,7 @@
 Application pour tablette, utilisable sans Internet. Les données (noms des patients, heures) restent **dans la tablette**.
 
 ## Utilisation
-- **Salle d'attente** : taper le nom du patient (les noms déjà vus sont proposés), l'heure du rendez-vous si on la connaît, puis « Ajouter » : l'heure d'arrivée est notée. Quand on l'appelle : **« Passé »** (un toucher par erreur s'annule pendant 10 secondes).
+- **Salle d'attente** : taper le nom du patient (les noms déjà vus sont proposés), l'heure du rendez-vous si on la connaît, puis « Ajouter » : l'heure d'arrivée est notée. Quand on l'appelle : **« Passé »** ; s'il est reparti sans être vu : **« Parti »** (il sort de la liste et compte à part dans le bilan). Un toucher par erreur s'annule pendant 10 secondes.
 - Couleur de l'attente : vert jusqu'à 15 min, orange jusqu'à 30, rouge au-delà (réglable). Patient arrivé avant son rendez-vous : l'attente compte à partir de l'heure du rendez-vous.
 - **Bilan** : aujourd'hui, hier, semaine, mois, dates libres ; « Corriger » (avec le code) pour une heure, un nom, ou retirer un patient ajouté par erreur ou parti sans être vu.
 - **⚙ Réglages** (avec le code) : seuils, heure de la sauvegarde, sauvegarde et restauration, code, tout effacer.

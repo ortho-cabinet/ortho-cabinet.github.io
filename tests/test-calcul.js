@@ -38,8 +38,8 @@ test('bilan du jour', () => {
   const vs = [v({ arrivee: '09:00', passe: '09:10' }), v({ arrivee: '09:05', passe: '09:45' }), v({ arrivee: '10:00', rdv: '10:30', passe: '10:50' }),
     v({ arrivee: '11:00' }), v({ arrivee: '11:10', retire: true }), v({ date: '2026-12-09', arrivee: '09:00', passe: '10:00' })];
   const b = C.bilanJour(vs, '2026-12-10', R);
-  assert.deepEqual(b, { date: '2026-12-10', passes: 3, moyenne: 23, max: 40, auDela: 1, nonPasses: 1, retires: 1 });
-  assert.deepEqual(C.bilanJour([], '2026-12-10', R), { date: '2026-12-10', passes: 0, moyenne: null, max: null, auDela: 0, nonPasses: 0, retires: 0 });
+  assert.deepEqual(b, { date: '2026-12-10', passes: 3, moyenne: 23, max: 40, auDela: 1, nonPasses: 1, retires: 1, partis: 0, attentePartis: null });
+  assert.deepEqual(C.bilanJour([], '2026-12-10', R), { date: '2026-12-10', passes: 0, moyenne: null, max: null, auDela: 0, nonPasses: 0, retires: 0, partis: 0, attentePartis: null });
 });
 
 test('bilan d\'une période', () => {
@@ -47,7 +47,7 @@ test('bilan d\'une période', () => {
     v({ date: '2026-12-08', arrivee: '09:00', passe: '09:20' })];
   const p = C.bilanPeriode(vs, '2026-12-07', '2026-12-13', R);
   assert.equal(p.jours.length, 2); // seulement les jours avec des visites
-  assert.deepEqual(p.total, { passes: 3, moyenne: 23, max: 40, auDela: 1, nonPasses: 0, retires: 0 });
+  assert.deepEqual(p.total, { passes: 3, moyenne: 23, max: 40, auDela: 1, nonPasses: 0, retires: 0, partis: 0, attentePartis: null });
 });
 
 test('semaine et dates', () => {
@@ -107,4 +107,22 @@ test('nom présenté proprement', () => {
   assert.equal(C.joli('lina ben-salah'), 'Lina Ben-Salah');
   assert.equal(C.joli("o'neil mcKay"), "o'neil mcKay"); // casse mélangée : gardée telle quelle
   assert.equal(C.joli('élodie'), 'Élodie');
+});
+
+test('patients partis sans être vus', () => {
+  const vs = [v({ arrivee: '09:00', passe: '09:20' }), v({ arrivee: '09:00', parti: '09:40' }), v({ arrivee: '09:10', rdv: '09:30', parti: '09:50' })];
+  const b = C.bilanJour(vs, '2026-12-10', R);
+  assert.equal(b.passes, 1);
+  assert.equal(b.moyenne, 20); // les partis ne comptent pas dans l'attente moyenne
+  assert.equal(b.nonPasses, 0); // ni dans les « jamais passés »
+  assert.equal(b.partis, 2);
+  assert.equal(b.attentePartis, 30); // (40 + 20) / 2, depuis le rendez-vous s'il est arrivé en avance
+  assert.deepEqual(C.attenteAvantDepart(vs[1]), 40);
+  assert.equal(C.attenteAvantDepart(vs[0]), null);
+  assert.equal(C.dernierChangement([{ tArrivee: 5, tParti: 20 }]), 20);
+  const ok = { application: 'ortho-cabinet', version: 1, patients: [{ id: 'p', nom: 'A', cle: 'a' }],
+    visites: [{ id: 'v', patientId: 'p', nom: 'A', date: '2026-12-10', arrivee: '10:00', rdv: null, passe: null, parti: '10:20', retire: false }],
+    reglages: { orange: 15, rouge: 30, heureSauvegarde: '19:00', sauvegardeT: null } };
+  assert.doesNotThrow(() => C.verifierSauvegarde(ok));
+  assert.throws(() => C.verifierSauvegarde({ ...ok, visites: [{ ...ok.visites[0], parti: '10h' }] }));
 });

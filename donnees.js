@@ -34,7 +34,7 @@
 
   // Correction d'une visite par le responsable : l'état d'avant est gardé (une seule fois, le tout premier).
   async function corrigerVisite(v, changements) {
-    const avant = v.correction ? v.correction.avant : { nom: v.nom, arrivee: v.arrivee, rdv: v.rdv, passe: v.passe, retire: v.retire };
+    const avant = v.correction ? v.correction.avant : { nom: v.nom, arrivee: v.arrivee, rdv: v.rdv, passe: v.passe, parti: v.parti || null, retire: v.retire };
     const n = Object.assign({}, v, changements, { correction: { le: Date.now(), avant } });
     await garder('visites', n);
     return n;

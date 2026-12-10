@@ -1,6 +1,6 @@
 /* Application pour ortho — fonctionnement sans Internet : tous les fichiers sont gardés dans la tablette.
    Changer VERSION à chaque modification d'un fichier pour que la tablette prenne la nouvelle version. */
-const VERSION = 'ortho-v2';
+const VERSION = 'ortho-v3';
 const FICHIERS = ['./', './index.html', './style.css', './calcul.js', './donnees.js', './app.js',
   './manifest.webmanifest', './icone-192.png', './icone-512.png'];
 self.addEventListener('install', (e) => {

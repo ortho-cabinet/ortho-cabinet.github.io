@@ -81,3 +81,5 @@ tr.retire td { color: var(--doux); text-decoration: line-through; }
 .att.orange { color: var(--orange); font-weight: 700; }
 .att.rouge { color: var(--rouge); font-weight: 700; }
 .note { font-size: 13px; color: var(--orange); }
+.parti { border: 1px solid #c5ccd6; border-radius: 14px; background: #fff; color: var(--doux); font-size: 18px; font-weight: 600; padding: 16px 16px; }
+.parti:active { transform: scale(.97); }

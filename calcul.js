@@ -45,6 +45,12 @@
     return { comptee: Math.max(0, p - debutCompte(v)), brute: Math.max(0, p - versMinutes(v.arrivee)) };
   }
 
+  // Patient parti sans être vu : temps attendu avant de partir (depuis le rendez-vous s'il est arrivé en avance).
+  function attenteAvantDepart(v) {
+    if (!v.parti || v.passe) return null;
+    return Math.max(0, versMinutes(v.parti) - debutCompte(v));
+  }
+
   function attenteEnCours(v, minuteActuelle) {
     const debut = debutCompte(v);
     if (minuteActuelle < debut) return { minutes: 0, avantRdv: true };
@@ -56,13 +62,16 @@
   function chiffres(liste, r) {
     const valides = liste.filter((v) => !v.retire);
     const att = valides.map(attente).filter(Boolean).map((a) => a.comptee);
+    const partis = valides.map(attenteAvantDepart).filter((x) => x !== null);
     return {
       passes: att.length,
       moyenne: att.length ? Math.round(att.reduce((s, x) => s + x, 0) / att.length) : null,
       max: att.length ? Math.max(...att) : null,
       auDela: att.filter((x) => x > r.rouge).length,
-      nonPasses: valides.filter((v) => !v.passe).length,
+      nonPasses: valides.filter((v) => !v.passe && !v.parti).length,
       retires: liste.filter((v) => v.retire).length,
+      partis: partis.length,
+      attentePartis: partis.length ? Math.round(partis.reduce((s, x) => s + x, 0) / partis.length) : null,
     };
   }
 
@@ -80,7 +89,7 @@
   // Heure (ms) du dernier changement des visites : arrivée, passage ou correction.
   function dernierChangement(visites) {
     let m = null;
-    for (const v of visites) for (const t of [v.tArrivee, v.tPasse, v.correction && v.correction.le]) if (typeof t === 'number' && (m === null || t > m)) m = t;
+    for (const v of visites) for (const t of [v.tArrivee, v.tPasse, v.tParti, v.correction && v.correction.le]) if (typeof t === 'number' && (m === null || t > m)) m = t;
     return m;
   }
 
@@ -107,7 +116,7 @@
     for (const p of s.patients) if (!p || !texte(p.id) || !texte(p.nom) || !texte(p.cle)) non('patient');
     for (const v of s.visites) {
       if (!v || !texte(v.id) || !texte(v.patientId) || !texte(v.nom) || !JOUR.test(v.date) || !HEURE.test(v.arrivee) ||
-        !heureOuRien(v.rdv) || !heureOuRien(v.passe)) non('visite');
+        !heureOuRien(v.rdv) || !heureOuRien(v.passe) || !heureOuRien(v.parti)) non('visite');
     }
     const r = s.reglages;
     if (!r || typeof r !== 'object' || !Number.isInteger(r.orange) || !Number.isInteger(r.rouge) || r.orange < 1 || r.rouge <= r.orange ||
@@ -116,7 +125,7 @@
 
   const CALC = {
     jourISO, heureDe, versDate, ajouterJours, versMinutes, dateFr, dureeTexte, semaineDe,
-    normaliser, joli, cle, attente, attenteEnCours, couleur, bilanJour, bilanPeriode, dernierChangement, sauvegardeDue, rdvDouteux, verifierSauvegarde,
+    normaliser, joli, cle, attente, attenteAvantDepart, attenteEnCours, couleur, bilanJour, bilanPeriode, dernierChangement, sauvegardeDue, rdvDouteux, verifierSauvegarde,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else racine.CALC = CALC;

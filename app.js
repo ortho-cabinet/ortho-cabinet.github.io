@@ -36,7 +36,7 @@
     const m = maintenant(), min = minuteDe(m);
     $('date').textContent = m.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     $('heure').textContent = C.heureDe(m);
-    const attendent = etat.visitesJour.filter((v) => !v.passe && !v.retire)
+    const attendent = etat.visitesJour.filter((v) => !v.passe && !v.parti && !v.retire)
       .sort((a, b) => (a.tArrivee || 0) - (b.tArrivee || 0) || (a.arrivee < b.arrivee ? -1 : 1));
     $('vide').hidden = attendent.length > 0;
     $('liste').innerHTML = attendent.map((v) => {
@@ -45,13 +45,15 @@
       const info = 'arrivée ' + v.arrivee + (v.rdv ? ' · RDV ' + v.rdv : '');
       const temps = e.avantRdv ? 'en avance<small>avant son RDV</small>' : C.dureeTexte(e.minutes) + '<small>d\'attente</small>';
       return '<div class="patient ' + col + '"><div class="nom"><b>' + esc(v.nom) + '</b><span>' + info + '</span></div>' +
-        '<div class="min">' + temps + '</div><button class="passe" data-passe="' + esc(v.id) + '">Passé</button></div>';
+        '<div class="min">' + temps + '</div><button class="parti" data-parti="' + esc(v.id) + '">Parti</button>' +
+        '<button class="passe" data-passe="' + esc(v.id) + '">Passé</button></div>';
     }).join('');
     const b = C.bilanJour(etat.visitesJour, etat.jour, etat.r);
     $('resumeJour').textContent = b.passes
       ? 'Aujourd\'hui : ' + b.passes + ' patient' + (b.passes > 1 ? 's' : '') + ' passé' + (b.passes > 1 ? 's' : '') +
-        ' · attente moyenne ' + C.dureeTexte(b.moyenne) + ' · la plus longue ' + C.dureeTexte(b.max)
-      : '';
+        ' · attente moyenne ' + C.dureeTexte(b.moyenne) + ' · la plus longue ' + C.dureeTexte(b.max) +
+        (b.partis ? ' · ' + b.partis + ' parti' + (b.partis > 1 ? 's' : '') + ' sans être vu' + (b.partis > 1 ? 's' : '') : '')
+      : (b.partis ? 'Aujourd\u2019hui : ' + b.partis + ' parti' + (b.partis > 1 ? 's' : '') + ' sans être vu' + (b.partis > 1 ? 's' : '') : '');
     if (etat.nbNoms !== etat.patients.length) {
       etat.nbNoms = etat.patients.length;
       $('noms').innerHTML = etat.patients.map((p) => '<option value="' + esc(p.nom) + '">').join('');
@@ -71,7 +73,7 @@
       if (jour !== etat.jour) await charger();
       const k = C.cle(nom);
       let p = etat.patients.find((x) => x.cle === k);
-      if (p && etat.visitesJour.some((v) => v.patientId === p.id && !v.passe && !v.retire)) {
+      if (p && etat.visitesJour.some((v) => v.patientId === p.id && !v.passe && !v.parti && !v.retire)) {
         $('aMsg').textContent = p.nom + ' est déjà dans la salle d\'attente.'; return;
       }
       const rdv = $('aRdv').value || null, arrivee = C.heureDe(m);
@@ -95,10 +97,11 @@
   });
 
   $('liste').addEventListener('click', async (ev) => {
-    const b = ev.target.closest('[data-passe]');
+    const b = ev.target.closest('[data-passe], [data-parti]');
     if (!b || etat.verrou) return;
-    const v = etat.visitesJour.find((x) => x.id === b.dataset.passe);
-    if (!v || v.passe) return;
+    const parti = !!b.dataset.parti;
+    const v = etat.visitesJour.find((x) => x.id === (parti ? b.dataset.parti : b.dataset.passe));
+    if (!v || v.passe || v.parti) return;
     etat.verrou = true;
     try {
       const m = maintenant();
@@ -106,25 +109,25 @@
         await charger(); dessinerAttente();
         message('La liste a été remise à jour pour aujourd\u2019hui.', 'info'); return;
       }
-      v.passe = C.heureDe(m); v.tPasse = m.getTime();
+      if (parti) { v.parti = C.heureDe(m); v.tParti = m.getTime(); } else { v.passe = C.heureDe(m); v.tPasse = m.getTime(); }
       await D.garderVisite(v);
-      touche(v.tPasse);
-      const a = C.attente(v);
+      touche(m.getTime());
       dessinerAttente();
-      message('<b>' + esc(v.nom) + '</b> — attente ' + C.dureeTexte(a.comptee), '', () => annulerPasse(v.id));
+      if (parti) message('<b>' + esc(v.nom) + '</b> — parti sans être vu, après ' + C.dureeTexte(C.attenteAvantDepart(v)), 'info', () => annulerPasse(v.id));
+      else message('<b>' + esc(v.nom) + '</b> — attente ' + C.dureeTexte(C.attente(v).comptee), '', () => annulerPasse(v.id));
     } catch (e) {
-      v.passe = null; v.tPasse = null;
+      v.passe = null; v.tPasse = null; v.parti = null; v.tParti = null;
       message('Non enregistré. Réessayez.', 'info');
     } finally { etat.verrou = false; }
   });
 
-  // « Annuler » après un toucher par erreur : la visite est relue dans la base (la liste a pu être rechargée).
+  // « Annuler » après un toucher par erreur (Passé ou Parti) : la visite est relue dans la base (la liste a pu être rechargée).
   async function annulerPasse(id) {
     try {
       const vs = await D.visites(etat.jour, etat.jour);
       const v = vs.find((x) => x.id === id);
       if (!v) return;
-      v.passe = null; v.tPasse = null;
+      v.passe = null; v.tPasse = null; v.parti = null; v.tParti = null;
       await D.garderVisite(v);
       touche(maintenant().getTime());
       await charger();
@@ -180,6 +183,7 @@
       '<div><b>' + C.dureeTexte(t.moyenne) + '</b><span>attente moyenne</span></div>' +
       '<div><b>' + C.dureeTexte(t.max) + '</b><span>attente la plus longue</span></div>' +
       '<div><b>' + t.auDela + '</b><span>au-delà de ' + etat.r.rouge + ' min</span></div>' +
+      (t.partis ? '<div><b>' + t.partis + '</b><span>partis sans être vus, après ' + C.dureeTexte(t.attentePartis) + ' en moyenne</span></div>' : '') +
       (t.nonPasses ? '<div><b>' + t.nonPasses + '</b><span>' + (per.fin >= C.jourISO(maintenant()) ? 'pas encore passés' : 'jamais passés') + '</span></div>' : '') + '</div>';
     if (per.debut === per.fin) {
       const liste = vs.slice().sort((a, b) => (a.tArrivee || 0) - (b.tArrivee || 0) || (a.arrivee < b.arrivee ? -1 : 1));
@@ -190,15 +194,16 @@
           const a = C.attente(v);
           const plus = a && a.brute !== a.comptee ? '<br><span class="aide">' + C.dureeTexte(a.brute) + ' depuis l\'arrivée</span>' : '';
           return '<tr' + (v.retire ? ' class="retire"' : '') + '><td>' + esc(v.nom) + (v.correction ? ' <span class="note">corrigé</span>' : '') + '</td><td class="n">' + (v.rdv || '—') +
-            '</td><td class="n">' + v.arrivee + '</td><td class="n">' + (v.passe || (v.retire ? 'retiré' : v.date === C.jourISO(maintenant()) ? 'en attente' : 'jamais passé')) + '</td>' +
-            (a && !v.retire ? attTd(a.comptee).replace('</td>', plus + '</td>') : '<td class="n">—</td>') +
+            '</td><td class="n">' + v.arrivee + '</td><td class="n">' + (v.passe || (v.retire ? 'retiré' : v.parti ? 'parti à ' + v.parti + ' sans être vu' : v.date === C.jourISO(maintenant()) ? 'en attente' : 'jamais passé')) + '</td>' +
+            (a && !v.retire ? attTd(a.comptee).replace('</td>', plus + '</td>')
+              : v.parti && !v.retire ? '<td class="n"><span class="aide">' + C.dureeTexte(C.attenteAvantDepart(v)) + ' avant de partir</span></td>' : '<td class="n">—</td>') +
             '<td><button class="lien" data-corriger="' + esc(v.id) + '">Corriger</button></td></tr>';
         }).join('') + '</table>';
       }
     } else if (tot.jours.length) {
-      h += '<h3>Jour par jour</h3><table><tr><th>Jour</th><th>Passés</th><th>Attente moyenne</th><th>La plus longue</th><th>Au-delà de ' + etat.r.rouge + ' min</th><th>Jamais passés</th></tr>' +
+      h += '<h3>Jour par jour</h3><table><tr><th>Jour</th><th>Passés</th><th>Attente moyenne</th><th>La plus longue</th><th>Au-delà de ' + etat.r.rouge + ' min</th><th>Partis sans être vus</th><th>Jamais passés</th></tr>' +
         tot.jours.map((b) => '<tr><td><button class="lien" data-jour="' + b.date + '">' + JOURS[C.versDate(b.date).getDay()] + ' ' + C.dateFr(b.date) + '</button></td><td class="n">' + b.passes +
-          '</td>' + attTd(b.moyenne) + attTd(b.max) + '<td class="n">' + b.auDela + '</td><td class="n">' + (b.nonPasses || '—') + '</td></tr>').join('') + '</table>';
+          '</td>' + attTd(b.moyenne) + attTd(b.max) + '<td class="n">' + b.auDela + '</td><td class="n">' + (b.partis || '—') + '</td><td class="n">' + (b.nonPasses || '—') + '</td></tr>').join('') + '</table>';
     } else h += '<p class="aide">Aucun patient sur cette période.</p>';
     $('ecranBilan').innerHTML = h;
     brancherBilan(vs);
@@ -219,19 +224,22 @@
   }
 
   function corriger(v) {
-    dialogue('<h2>Corriger — ' + esc(v.nom) + '</h2><p class="aide">' + C.dateFr(v.date) + '. Laissez « Passé » vide si le patient n\'est pas encore passé.</p>' +
+    dialogue('<h2>Corriger — ' + esc(v.nom) + '</h2><p class="aide">' + C.dateFr(v.date) + '. Laissez « Passé » et « Parti » vides si le patient attend encore.</p>' +
       '<label>Nom <input id="cNom" value="' + esc(v.nom) + '"></label>' +
       '<div class="ligne"><label>RDV <input type="time" id="cRdv" value="' + (v.rdv || '') + '"></label>' +
       '<label>Arrivée <input type="time" id="cArr" value="' + v.arrivee + '"></label>' +
-      '<label>Passé <input type="time" id="cPas" value="' + (v.passe || '') + '"></label></div>' +
-      '<label><input type="checkbox" id="cRet"' + (v.retire ? ' checked' : '') + '> Retirer (ajouté par erreur, ou parti sans être vu) : ne compte plus dans les bilans</label>' +
+      '<label>Passé <input type="time" id="cPas" value="' + (v.passe || '') + '"></label>' +
+      '<label>Parti sans être vu <input type="time" id="cPar" value="' + (v.parti || '') + '"></label></div>' +
+      '<label><input type="checkbox" id="cRet"' + (v.retire ? ' checked' : '') + '> Retirer (ajouté par erreur) : ne compte plus dans les bilans</label>' +
       '<p class="erreur" id="cErr"></p><div class="actions"><button class="lien" data-fermer>Annuler</button><button class="primaire" id="cOk">Enregistrer</button></div>');
     $('cOk').onclick = async () => {
       if ($('cOk').disabled) return;
-      const nom = C.joli($('cNom').value), arrivee = $('cArr').value, passe = $('cPas').value || null, rdv = $('cRdv').value || null;
+      const nom = C.joli($('cNom').value), arrivee = $('cArr').value, passe = $('cPas').value || null, parti = $('cPar').value || null, rdv = $('cRdv').value || null;
       if (!nom) { $('cErr').textContent = 'Indiquez un nom.'; return; }
       if (!arrivee) { $('cErr').textContent = 'Indiquez l\'heure d\'arrivée.'; return; }
       if (passe && passe < arrivee) { $('cErr').textContent = 'Le passage ne peut pas être avant l\'arrivée.'; return; }
+      if (parti && parti < arrivee) { $('cErr').textContent = 'Le départ ne peut pas être avant l\'arrivée.'; return; }
+      if (passe && parti) { $('cErr').textContent = 'Un patient est soit passé, soit parti sans être vu : videz l\'une des deux heures.'; return; }
       $('cOk').disabled = true;
       let patientId = v.patientId;
       if (C.cle(nom) !== C.cle(v.nom)) { // nom corrigé : rattaché au bon patient (créé s'il n'existe pas)
@@ -239,7 +247,7 @@
         if (!p) { p = { id: D.id(), nom, cle: C.cle(nom), cree: Date.now() }; await D.garderPatient(p); }
         patientId = p.id;
       }
-      await D.corrigerVisite(v, { nom, patientId, arrivee, passe, rdv, retire: $('cRet').checked, tPasse: passe === v.passe ? v.tPasse : null });
+      await D.corrigerVisite(v, { nom, patientId, arrivee, passe, rdv, parti, retire: $('cRet').checked, tPasse: passe === v.passe ? v.tPasse : null, tParti: parti === (v.parti || null) ? (v.tParti || null) : null });
       touche(maintenant().getTime());
       fermerDialogue();
       await charger(); await dessinerBilan();
