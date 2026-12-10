@@ -40,7 +40,7 @@
     return n;
   }
 
-  const DEFAUT = { orange: 15, rouge: 30, heureSauvegarde: '19:00', derniereSauvegarde: null, code: null, depuis: null };
+  const DEFAUT = { orange: 15, rouge: 30, heureSauvegarde: '19:00', sauvegardeT: null, code: null, sel: null, depuis: null };
   async function reglages() {
     const r = await req(magasin('reglages', 'readonly').get('r'));
     return Object.assign({}, DEFAUT, r || {});
@@ -52,18 +52,20 @@
     s.patients = await tous('patients');
     s.visites = await tous('visites');
     s.reglages = await reglages();
+    delete s.reglages.code; delete s.reglages.sel; // le code de la tablette ne quitte jamais la tablette
     return s;
   }
 
   async function restaurer(s) {
     window.CALC.verifierSauvegarde(s); // tout est contrôlé avant d'effacer quoi que ce soit
+    const actuel = await reglages(); // le code actuel de la tablette est gardé (jamais celui d'un fichier)
     const tx = base.transaction(MAGASINS, 'readwrite');
     const termine = fin(tx);
     try {
       for (const m of MAGASINS) tx.objectStore(m).clear();
       for (const p of s.patients) tx.objectStore('patients').put(p);
       for (const v of s.visites) tx.objectStore('visites').put(v);
-      tx.objectStore('reglages').put(Object.assign({}, DEFAUT, s.reglages), 'r');
+      tx.objectStore('reglages').put(Object.assign({}, DEFAUT, s.reglages, { code: actuel.code, sel: actuel.sel, depuis: actuel.depuis || s.reglages.depuis || null }), 'r');
     } catch (e) {
       tx.abort(); // rien n'est effacé
       await termine.catch(() => {});

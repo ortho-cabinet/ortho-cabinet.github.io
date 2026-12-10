@@ -7,7 +7,7 @@
   const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
   const DEVERROUILLAGE = 3 * 60 * 1000; // le code reste valable 3 minutes après la dernière action
 
-  const etat = { patients: [], r: null, jour: '', visitesJour: [], derniereDate: null, ecran: 'attente', verrou: false };
+  const etat = { patients: [], r: null, jour: '', visitesJour: [], dernierT: null, ecran: 'attente', verrou: false, nbNoms: -1, rdvVu: '' };
   const maintenant = () => (window.__horloge ? window.__horloge() : new Date()); // __horloge : essais seulement
   const minuteDe = (m) => m.getHours() * 60 + m.getMinutes();
 
@@ -16,9 +16,9 @@
     etat.patients = await D.patients();
     etat.jour = C.jourISO(maintenant());
     etat.visitesJour = await D.visites(etat.jour, etat.jour);
-    const toutes = await D.toutesVisites();
-    etat.derniereDate = toutes.reduce((m, v) => (!m || v.date > m ? v.date : m), null);
+    etat.dernierT = C.dernierChangement(await D.toutesVisites());
   }
+  const touche = (t) => { if (!etat.dernierT || t > etat.dernierT) etat.dernierT = t; };
 
   // ---------- Message bref en bas de l'écran (avec « Annuler » possible) ----------
   function message(html, classe, annuler) {
@@ -52,7 +52,10 @@
       ? 'Aujourd\'hui : ' + b.passes + ' patient' + (b.passes > 1 ? 's' : '') + ' passé' + (b.passes > 1 ? 's' : '') +
         ' · attente moyenne ' + C.dureeTexte(b.moyenne) + ' · la plus longue ' + C.dureeTexte(b.max)
       : '';
-    $('noms').innerHTML = etat.patients.map((p) => '<option value="' + esc(p.nom) + '">').join('');
+    if (etat.nbNoms !== etat.patients.length) {
+      etat.nbNoms = etat.patients.length;
+      $('noms').innerHTML = etat.patients.map((p) => '<option value="' + esc(p.nom) + '">').join('');
+    }
     majBandeau();
   }
 
@@ -71,11 +74,18 @@
       if (p && etat.visitesJour.some((v) => v.patientId === p.id && !v.passe && !v.retire)) {
         $('aMsg').textContent = p.nom + ' est déjà dans la salle d\'attente.'; return;
       }
+      const rdv = $('aRdv').value || null, arrivee = C.heureDe(m);
+      if (C.rdvDouteux(rdv, arrivee) && etat.rdvVu !== k + '|' + rdv) { // une seconde pression confirme
+        etat.rdvVu = k + '|' + rdv;
+        $('aMsg').textContent = 'Rendez-vous à ' + rdv + ', plus de 2 h après l\u2019arrivée : vérifiez l\u2019heure, puis touchez « Ajouter » à nouveau.';
+        return;
+      }
+      etat.rdvVu = '';
       if (!p) { p = { id: D.id(), nom, cle: k, cree: m.getTime() }; await D.garderPatient(p); etat.patients.push(p); }
-      const v = { id: D.id(), patientId: p.id, nom: p.nom, date: jour, arrivee: C.heureDe(m), tArrivee: m.getTime(),
-        rdv: $('aRdv').value || null, passe: null, tPasse: null, retire: false };
+      const v = { id: D.id(), patientId: p.id, nom: p.nom, date: jour, arrivee, tArrivee: m.getTime(),
+        rdv, passe: null, tPasse: null, retire: false };
       await D.garderVisite(v);
-      etat.visitesJour.push(v); etat.derniereDate = jour;
+      etat.visitesJour.push(v); touche(v.tArrivee);
       $('aNom').value = ''; $('aRdv').value = '';
       message('<b>' + esc(p.nom) + '</b> — arrivée ' + v.arrivee + ' notée');
       dessinerAttente();
@@ -92,17 +102,42 @@
     etat.verrou = true;
     try {
       const m = maintenant();
+      if (v.date !== C.jourISO(m)) { // liste d'un jour précédent encore affichée (tablette en veille)
+        await charger(); dessinerAttente();
+        message('La liste a été remise à jour pour aujourd\u2019hui.', 'info'); return;
+      }
       v.passe = C.heureDe(m); v.tPasse = m.getTime();
       await D.garderVisite(v);
+      touche(v.tPasse);
       const a = C.attente(v);
       dessinerAttente();
-      message('<b>' + esc(v.nom) + '</b> — attente ' + C.dureeTexte(a.comptee), '', async () => {
-        v.passe = null; v.tPasse = null; await D.garderVisite(v); dessinerAttente(); // toucher par erreur
-      });
+      message('<b>' + esc(v.nom) + '</b> — attente ' + C.dureeTexte(a.comptee), '', () => annulerPasse(v.id));
     } catch (e) {
       v.passe = null; v.tPasse = null;
       message('Non enregistré. Réessayez.', 'info');
     } finally { etat.verrou = false; }
+  });
+
+  // « Annuler » après un toucher par erreur : la visite est relue dans la base (la liste a pu être rechargée).
+  async function annulerPasse(id) {
+    try {
+      const vs = await D.visites(etat.jour, etat.jour);
+      const v = vs.find((x) => x.id === id);
+      if (!v) return;
+      v.passe = null; v.tPasse = null;
+      await D.garderVisite(v);
+      touche(maintenant().getTime());
+      await charger();
+      if (etat.ecran === 'attente') dessinerAttente();
+      message('<b>' + esc(v.nom) + '</b> remis dans la salle d\u2019attente.');
+    } catch (e) { message('Non annulé. Corrigez dans le bilan.', 'info'); }
+  }
+
+  // Retour de veille : nouveau jour éventuel, liste remise à l'heure.
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || !etat.r) return;
+    if (C.jourISO(maintenant()) !== etat.jour) await charger();
+    if (etat.ecran === 'attente') dessinerAttente();
   });
 
   // ---------- Écrans ----------
@@ -145,7 +180,7 @@
       '<div><b>' + C.dureeTexte(t.moyenne) + '</b><span>attente moyenne</span></div>' +
       '<div><b>' + C.dureeTexte(t.max) + '</b><span>attente la plus longue</span></div>' +
       '<div><b>' + t.auDela + '</b><span>au-delà de ' + etat.r.rouge + ' min</span></div>' +
-      (t.nonPasses ? '<div><b>' + t.nonPasses + '</b><span>jamais passés</span></div>' : '') + '</div>';
+      (t.nonPasses ? '<div><b>' + t.nonPasses + '</b><span>' + (per.fin >= C.jourISO(maintenant()) ? 'pas encore passés' : 'jamais passés') + '</span></div>' : '') + '</div>';
     if (per.debut === per.fin) {
       const liste = vs.slice().sort((a, b) => (a.tArrivee || 0) - (b.tArrivee || 0) || (a.arrivee < b.arrivee ? -1 : 1));
       h += '<h3>' + JOURS[C.versDate(per.debut).getDay()] + ' ' + C.dateFr(per.debut) + '</h3>';
@@ -155,7 +190,7 @@
           const a = C.attente(v);
           const plus = a && a.brute !== a.comptee ? '<br><span class="aide">' + C.dureeTexte(a.brute) + ' depuis l\'arrivée</span>' : '';
           return '<tr' + (v.retire ? ' class="retire"' : '') + '><td>' + esc(v.nom) + (v.correction ? ' <span class="note">corrigé</span>' : '') + '</td><td class="n">' + (v.rdv || '—') +
-            '</td><td class="n">' + v.arrivee + '</td><td class="n">' + (v.passe || (v.retire ? 'retiré' : 'pas passé')) + '</td>' +
+            '</td><td class="n">' + v.arrivee + '</td><td class="n">' + (v.passe || (v.retire ? 'retiré' : v.date === C.jourISO(maintenant()) ? 'en attente' : 'jamais passé')) + '</td>' +
             (a && !v.retire ? attTd(a.comptee).replace('</td>', plus + '</td>') : '<td class="n">—</td>') +
             '<td><button class="lien" data-corriger="' + esc(v.id) + '">Corriger</button></td></tr>';
         }).join('') + '</table>';
@@ -179,6 +214,7 @@
       const v = (vs || []).find((x) => x.id === b.dataset.corriger);
       if (!v || !(await demanderCode())) return;
       corriger(v);
+      etat.dialogueProtege = true;
     });
   }
 
@@ -191,10 +227,12 @@
       '<label><input type="checkbox" id="cRet"' + (v.retire ? ' checked' : '') + '> Retirer (ajouté par erreur, ou parti sans être vu) : ne compte plus dans les bilans</label>' +
       '<p class="erreur" id="cErr"></p><div class="actions"><button class="lien" data-fermer>Annuler</button><button class="primaire" id="cOk">Enregistrer</button></div>');
     $('cOk').onclick = async () => {
+      if ($('cOk').disabled) return;
       const nom = C.joli($('cNom').value), arrivee = $('cArr').value, passe = $('cPas').value || null, rdv = $('cRdv').value || null;
       if (!nom) { $('cErr').textContent = 'Indiquez un nom.'; return; }
       if (!arrivee) { $('cErr').textContent = 'Indiquez l\'heure d\'arrivée.'; return; }
       if (passe && passe < arrivee) { $('cErr').textContent = 'Le passage ne peut pas être avant l\'arrivée.'; return; }
+      $('cOk').disabled = true;
       let patientId = v.patientId;
       if (C.cle(nom) !== C.cle(v.nom)) { // nom corrigé : rattaché au bon patient (créé s'il n'existe pas)
         let p = etat.patients.find((x) => x.cle === C.cle(nom));
@@ -202,6 +240,7 @@
         patientId = p.id;
       }
       await D.corrigerVisite(v, { nom, patientId, arrivee, passe, rdv, retire: $('cRet').checked, tPasse: passe === v.passe ? v.tPasse : null });
+      touche(maintenant().getTime());
       fermerDialogue();
       await charger(); await dessinerBilan();
     };
@@ -231,12 +270,17 @@
     };
     $('rSauver').onclick = async () => { const f = await fichierSauvegarde(); telecharger(f.nom, f.blob); };
     $('rRestaurer').onchange = async (ev) => {
-      const f = ev.target.files[0]; if (!f) return;
+      const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
       try {
-        const s = JSON.parse(await f.text());
-        if (!confirm('Remplacer toutes les données de la tablette par cette sauvegarde (du ' + new Date(s.le).toLocaleDateString('fr-FR') + ') ?')) return;
+        let s;
+        try { s = JSON.parse(await f.text()); } catch (e) { throw new Error('Ce fichier n\u2019est pas une sauvegarde de la salle d\u2019attente.'); }
+        C.verifierSauvegarde(s);
+        const der = s.visites.reduce((m, v) => (!m || v.date > m ? v.date : m), null);
+        if (!confirm('Remplacer toutes les données de la tablette par cette sauvegarde ?\n\n' + s.visites.length + ' visites, ' + s.patients.length + ' patients' +
+          (der ? ', dernière visite le ' + C.dateFr(der) : '') + (s.le ? '\nSauvegarde faite le ' + new Date(s.le).toLocaleDateString('fr-FR') : '') +
+          '\n\nLes visites notées sur la tablette après cette sauvegarde seront perdues. Le code actuel est gardé.')) return;
         await D.restaurer(s);
-        alert('Sauvegarde restaurée. Le code est celui de la sauvegarde.');
+        alert('Sauvegarde restaurée.');
         location.reload();
       } catch (e) { alert(e.message || 'Fichier illisible.'); }
     };
@@ -262,16 +306,18 @@
   // Fichier préparé à l'avance : l'iPad n'ouvre le partage que juste après le toucher, sans attente.
   let sauvPrete = null;
   function majBandeau() {
-    const du = etat.r && C.sauvegardeDue(etat.r, maintenant(), etat.derniereDate);
+    const du = etat.r && C.sauvegardeDue(etat.r, maintenant(), etat.dernierT);
     $('bandeau').hidden = !du;
     if (!du) { sauvPrete = null; return; }
-    $('bandeau').textContent = '💾 Sauvegarde du jour à envoyer — toucher ici';
+    $('bandeau').textContent = '💾 Sauvegarde du jour à ranger dans un endroit à vous (e-mail à vous-même, Drive) — toucher ici';
+    const t0 = etat.dernierT; // ce que contient le fichier : un changement plus récent fera revenir le bandeau
+    if (sauvPrete && sauvPrete.jusqua === t0) return; // déjà prêt, rien de neuf
     fichierSauvegarde().then((f) => {
-      sauvPrete = Object.assign(f, { fichier: typeof File === 'function' ? new File([f.blob], f.nom, { type: 'application/json' }) : null, jusqua: etat.derniereDate });
+      sauvPrete = Object.assign(f, { fichier: typeof File === 'function' ? new File([f.blob], f.nom, { type: 'application/json' }) : null, jusqua: t0 });
     }).catch(() => { sauvPrete = null; });
   }
   async function marquerSauve(jusqua) {
-    etat.r.derniereSauvegarde = jusqua;
+    etat.r.sauvegardeT = jusqua;
     await D.garderReglages(etat.r);
     majBandeau();
   }
@@ -299,13 +345,20 @@
 
   // ---------- Code du responsable ----------
   async function empreinte(code) {
-    const o = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ortho-cabinet:' + code));
+    if (!etat.r.sel) etat.r.sel = D.id(); // sel propre à cette tablette (jamais dans la sauvegarde)
+    const o = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ortho-cabinet:' + etat.r.sel + ':' + code));
     return Array.from(new Uint8Array(o)).map((b) => b.toString(16).padStart(2, '0')).join('');
   }
-  let deverrouilleJusqua = 0;
-  ['click', 'input', 'keydown'].forEach((t) => document.addEventListener(t, () => {
-    if (deverrouilleJusqua > Date.now()) deverrouilleJusqua = Date.now() + DEVERROUILLAGE;
-  }, { passive: true }));
+  let deverrouilleJusqua = 0, essais = 0, bloqueJusqua = 0;
+  // Seule l'activité du responsable dans un écran protégé (Réglages, fenêtre de correction) prolonge le code.
+  ['click', 'input', 'keydown'].forEach((t) => ['ecranRegl', 'dialogue'].forEach((i) => $(i).addEventListener(t, () => {
+    if (deverrouilleJusqua > Date.now() && (i === 'ecranRegl' || etat.dialogueProtege)) deverrouilleJusqua = Date.now() + DEVERROUILLAGE;
+  }, { passive: true })));
+  function verifierExpiration() {
+    if (deverrouilleJusqua > Date.now()) return;
+    if (etat.dialogueProtege && !$('dialogue').hidden) { fermerDialogue(); message('Code expiré : correction fermée.', 'info'); }
+    if (etat.ecran === 'regl') { montrer('attente'); message('Code expiré : réglages fermés.', 'info'); }
+  }
   async function demanderCode() {
     if (deverrouilleJusqua > Date.now()) return true;
     const ok = await ecranCode('entrer');
@@ -339,15 +392,24 @@
           if (!etat.r.depuis) etat.r.depuis = C.jourISO(maintenant());
           await D.garderReglages(etat.r);
           finir(true);
-        } else if ((await empreinte(a)) === etat.r.code) finir(true);
-        else { $('codeErreur').textContent = 'Code incorrect.'; $('code1').value = ''; }
+        } else if (Date.now() < bloqueJusqua) {
+          $('codeErreur').textContent = 'Trop d\u2019essais : attendez ' + Math.ceil((bloqueJusqua - Date.now()) / 1000) + ' s.';
+        } else if ((await empreinte(a)) === etat.r.code) { essais = 0; finir(true); }
+        else {
+          essais++; $('code1').value = '';
+          if (essais >= 5) { essais = 0; bloqueJusqua = Date.now() + 30000; $('codeErreur').textContent = 'Code incorrect. Trop d\u2019essais : attendez 30 s.'; }
+          else $('codeErreur').textContent = 'Code incorrect.';
+        }
       };
     });
   }
   function oubli() {
-    dialogue('<h2>Code oublié</h2><p class="aide">Il n\'existe aucun moyen de le retrouver. La seule solution est de <b>tout effacer</b>, puis de restaurer une sauvegarde.</p>' +
+    dialogue('<h2>Code oublié</h2><p class="aide">Il n\'existe aucun moyen de le retrouver. La seule solution est de <b>tout effacer</b>, puis de restaurer une sauvegarde ' +
+      '(le code choisi ensuite sera gardé à la restauration).</p><p class="aide"><b>Téléchargez d\'abord une sauvegarde</b> : sinon tout l\'historique est perdu.</p>' +
+      '<button class="secondaire" id="dSauv">Télécharger une sauvegarde d\'abord</button>' +
       '<p class="aide">Pour confirmer, tapez <b>EFFACER</b> :</p><input id="dEff" autocomplete="off">' +
       '<div class="actions"><button class="lien" data-fermer>Annuler</button><button class="danger" id="dEffOk">Tout effacer</button></div>');
+    $('dSauv').onclick = async () => { const f = await fichierSauvegarde(); telecharger(f.nom, f.blob); };
     $('dEffOk').onclick = async () => { if ($('dEff').value.trim() !== 'EFFACER') return; await D.toutEffacer(); location.reload(); };
   }
 
@@ -357,7 +419,7 @@
     $('dialogue').hidden = false;
     $('dialogueCorps').querySelectorAll('[data-fermer]').forEach((b) => { b.onclick = fermerDialogue; });
   }
-  function fermerDialogue() { $('dialogue').hidden = true; $('dialogueCorps').innerHTML = ''; }
+  function fermerDialogue() { $('dialogue').hidden = true; $('dialogueCorps').innerHTML = ''; etat.dialogueProtege = false; }
 
   // ---------- Démarrage ----------
   async function demarrer() {
@@ -366,6 +428,7 @@
     if (!etat.r.code) await ecranCode('creer');
     dessinerAttente();
     setInterval(async () => {
+      verifierExpiration();
       const m = maintenant();
       if (C.heureDe(m) === $('heure').textContent && C.jourISO(m) === etat.jour) return;
       if (C.jourISO(m) !== etat.jour) await charger(); // nouveau jour

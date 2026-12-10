@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const C = require('../calcul.js');
 
-const R = { orange: 15, rouge: 30, heureSauvegarde: '19:00', derniereSauvegarde: null };
+const R = { orange: 15, rouge: 30, heureSauvegarde: '19:00', sauvegardeT: null };
 let n = 0;
 const v = (o) => ({ id: 'v' + (++n), patientId: 'p', nom: 'Patient', date: '2026-12-10', arrivee: '10:00', rdv: null, passe: null, retire: false, ...o });
 const d = (date, heure = '12:00') => { const [a, m, j] = date.split('-').map(Number); const [h, mi] = heure.split(':').map(Number); return new Date(a, m - 1, j, h, mi); };
@@ -58,19 +58,41 @@ test('semaine et dates', () => {
   assert.equal(C.dureeTexte(40), '40 min');
 });
 
-test('bandeau de sauvegarde', () => {
-  assert.equal(C.sauvegardeDue(R, d('2026-12-10', '19:30'), null), false); // aucune visite
-  assert.equal(C.sauvegardeDue(R, d('2026-12-10', '18:00'), '2026-12-10'), false); // pas encore l'heure
-  assert.equal(C.sauvegardeDue(R, d('2026-12-10', '19:00'), '2026-12-10'), true);
-  assert.equal(C.sauvegardeDue({ ...R, derniereSauvegarde: '2026-12-10' }, d('2026-12-10', '19:30'), '2026-12-10'), false);
-  assert.equal(C.sauvegardeDue({ ...R, derniereSauvegarde: '2026-12-08' }, d('2026-12-10', '08:00'), '2026-12-09'), true); // veille oubliée
-  assert.equal(C.sauvegardeDue({ ...R, derniereSauvegarde: '2026-12-09' }, d('2026-12-10', '08:00'), '2026-12-09'), false);
+test("bandeau de sauvegarde : d'après l'heure du dernier changement", () => {
+  const t = (date, heure) => d(date, heure).getTime();
+  assert.equal(C.sauvegardeDue(R, d('2026-12-10', '19:30'), null), false); // aucune donnée
+  assert.equal(C.sauvegardeDue(R, d('2026-12-10', '18:00'), t('2026-12-10', '09:00')), false); // pas encore l'heure
+  assert.equal(C.sauvegardeDue(R, d('2026-12-10', '19:00'), t('2026-12-10', '09:00')), true);
+  const sauve = { ...R, sauvegardeT: t('2026-12-10', '19:05') };
+  assert.equal(C.sauvegardeDue(sauve, d('2026-12-10', '19:30'), t('2026-12-10', '18:40')), false);
+  assert.equal(C.sauvegardeDue(sauve, d('2026-12-10', '19:30'), t('2026-12-10', '19:20')), true); // passage noté après la sauvegarde
+  // veille oubliée : bandeau dès le matin ; sauvegardée le matin, le bandeau revient le soir
+  assert.equal(C.sauvegardeDue(R, d('2026-12-11', '08:00'), t('2026-12-10', '18:00')), true);
+  const matin = { ...R, sauvegardeT: t('2026-12-11', '09:00') };
+  assert.equal(C.sauvegardeDue(matin, d('2026-12-11', '19:10'), t('2026-12-11', '10:00')), true);
+  assert.equal(C.sauvegardeDue(matin, d('2026-12-11', '12:00'), t('2026-12-11', '10:00')), false);
+});
+
+test('clé des noms : apostrophes et tirets', () => {
+  assert.equal(C.cle("O'Neil"), C.cle('O’Neil'));
+  assert.equal(C.cle('Ben-Salah'), C.cle('Ben Salah'));
+});
+
+test('dernier changement des visites', () => {
+  assert.equal(C.dernierChangement([]), null);
+  assert.equal(C.dernierChangement([{ tArrivee: 5, tPasse: 9 }, { tArrivee: 7, correction: { le: 12 } }]), 12);
+});
+
+test('rendez-vous douteux', () => {
+  assert.equal(C.rdvDouteux('14:30', '10:00'), true); // plus de 2 h après l'arrivée
+  assert.equal(C.rdvDouteux('11:30', '10:00'), false);
+  assert.equal(C.rdvDouteux(null, '10:00'), false);
 });
 
 test('vérification d\'une sauvegarde', () => {
   const ok = { application: 'ortho-cabinet', version: 1, patients: [{ id: 'p', nom: 'A', cle: 'a' }],
     visites: [{ id: 'v', patientId: 'p', nom: 'A', date: '2026-12-10', arrivee: '10:00', rdv: null, passe: '10:20', retire: false }],
-    reglages: { orange: 15, rouge: 30, heureSauvegarde: '19:00', derniereSauvegarde: null } };
+    reglages: { orange: 15, rouge: 30, heureSauvegarde: '19:00', sauvegardeT: null } };
   assert.doesNotThrow(() => C.verifierSauvegarde(ok));
   assert.throws(() => C.verifierSauvegarde({ ...ok, application: 'pointage-cabinet' }));
   assert.throws(() => C.verifierSauvegarde({ ...ok, visites: [{ ...ok.visites[0], arrivee: '10h' }] }));

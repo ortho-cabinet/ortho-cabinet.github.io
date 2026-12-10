@@ -30,7 +30,11 @@
     if (n !== n.toLowerCase() && n !== n.toUpperCase()) return n;
     return n.toLowerCase().replace(/(^|[\s-])(\S)/g, (t, sep, c) => sep + c.toUpperCase());
   }
-  function cle(nom) { return normaliser(nom).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  // Apostrophes (' ou ’) et tirets ne distinguent pas deux patients : « O’Neil » = « O'Neil », « Ben-Salah » = « Ben Salah ».
+  function cle(nom) {
+    return normaliser(String(nom).replace(/[-‐‑–—]/g, ' ').replace(/[’‘`´]/g, "'")).toLowerCase()
+      .normalize('NFD').replace(/[̀-ͯ]/g, '');
+  }
 
   // Début de l'attente comptée : l'heure du rendez-vous si le patient est arrivé en avance.
   function debutCompte(v) { const a = versMinutes(v.arrivee); return v.rdv ? Math.max(a, versMinutes(v.rdv)) : a; }
@@ -73,14 +77,24 @@
     return { jours: dates.map((dt) => bilanJour(dans, dt, r)), total: chiffres(dans, r) };
   }
 
-  // Bandeau de sauvegarde : des visites non sauvegardées, et l'heure du soir passée (ou une journée d'avant oubliée).
-  function sauvegardeDue(r, maintenant, derniereDate) {
-    if (!derniereDate) return false;
-    if (r.derniereSauvegarde && r.derniereSauvegarde >= derniereDate) return false;
-    const aujourdHui = jourISO(maintenant);
-    if (derniereDate < aujourdHui) return true;
+  // Heure (ms) du dernier changement des visites : arrivée, passage ou correction.
+  function dernierChangement(visites) {
+    let m = null;
+    for (const v of visites) for (const t of [v.tArrivee, v.tPasse, v.correction && v.correction.le]) if (typeof t === 'number' && (m === null || t > m)) m = t;
+    return m;
+  }
+
+  // Bandeau de sauvegarde : un changement depuis la dernière sauvegarde, et l'heure du soir passée
+  // (ou un changement d'un jour précédent jamais sauvegardé : dès le matin).
+  function sauvegardeDue(r, maintenant, dernierT) {
+    if (dernierT === null || dernierT === undefined) return false;
+    if (r.sauvegardeT && r.sauvegardeT >= dernierT) return false;
+    if (jourISO(new Date(dernierT)) < jourISO(maintenant)) return true;
     return heureDe(maintenant) >= r.heureSauvegarde;
   }
+
+  // Heure de rendez-vous probablement mal tapée : plus de 2 h après l'arrivée.
+  function rdvDouteux(rdv, arrivee) { return !!rdv && versMinutes(rdv) - versMinutes(arrivee) > 120; }
 
   // Contrôle complet d'un fichier de sauvegarde avant de toucher aux données (lance une erreur sinon).
   function verifierSauvegarde(s) {
@@ -90,19 +104,19 @@
     const heureOuRien = (x) => x === null || x === undefined || HEURE.test(x);
     if (!s || typeof s !== 'object' || s.application !== 'ortho-cabinet' || s.version !== 1) non('en-tête');
     if (!Array.isArray(s.patients) || !Array.isArray(s.visites)) non('listes');
-    for (const p of s.patients) if (!p || !texte(p.id) || !texte(p.nom)) non('patient');
+    for (const p of s.patients) if (!p || !texte(p.id) || !texte(p.nom) || !texte(p.cle)) non('patient');
     for (const v of s.visites) {
       if (!v || !texte(v.id) || !texte(v.patientId) || !texte(v.nom) || !JOUR.test(v.date) || !HEURE.test(v.arrivee) ||
         !heureOuRien(v.rdv) || !heureOuRien(v.passe)) non('visite');
     }
     const r = s.reglages;
     if (!r || typeof r !== 'object' || !Number.isInteger(r.orange) || !Number.isInteger(r.rouge) || r.orange < 1 || r.rouge <= r.orange ||
-      r.rouge > 600 || !HEURE.test(r.heureSauvegarde) || !(r.derniereSauvegarde === null || r.derniereSauvegarde === undefined || JOUR.test(r.derniereSauvegarde))) non('réglages');
+      r.rouge > 600 || !HEURE.test(r.heureSauvegarde) || !(r.sauvegardeT === null || r.sauvegardeT === undefined || Number.isFinite(r.sauvegardeT))) non('réglages');
   }
 
   const CALC = {
     jourISO, heureDe, versDate, ajouterJours, versMinutes, dateFr, dureeTexte, semaineDe,
-    normaliser, joli, cle, attente, attenteEnCours, couleur, bilanJour, bilanPeriode, sauvegardeDue, verifierSauvegarde,
+    normaliser, joli, cle, attente, attenteEnCours, couleur, bilanJour, bilanPeriode, dernierChangement, sauvegardeDue, rdvDouteux, verifierSauvegarde,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else racine.CALC = CALC;
