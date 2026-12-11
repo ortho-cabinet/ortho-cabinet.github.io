@@ -44,7 +44,7 @@
       const col = e.avantRdv ? 'vert' : C.couleur(e.minutes, etat.r);
       const info = 'arrivée ' + v.arrivee + (v.rdv ? ' · RDV ' + v.rdv : '');
       const temps = e.avantRdv ? 'en avance<small>avant son RDV</small>' : C.dureeTexte(e.minutes) + '<small>d\'attente</small>';
-      return '<div class="patient ' + col + '"><div class="nom"><b>' + esc(v.nom) + '</b><span>' + info + '</span></div>' +
+      return '<div class="patient ' + col + (!e.avantRdv && e.minutes >= C.ALARME_MIN ? ' alarme-ligne' : '') + '"><div class="nom"><b>' + esc(v.nom) + '</b><span>' + info + '</span></div>' +
         '<div class="min">' + temps + '</div><button class="parti" data-parti="' + esc(v.id) + '">Parti</button>' +
         '<button class="passe" data-passe="' + esc(v.id) + '">Passé</button></div>';
     }).join('');
@@ -59,6 +59,42 @@
       $('noms').innerHTML = etat.patients.map((p) => '<option value="' + esc(p.nom) + '">').join('');
     }
     majBandeau();
+    verifierAlarme();
+  }
+
+  // ---------- Alarme : un patient attend depuis une heure ----------
+  // Bandeau rouge sur tous les écrans et sonnerie, répétée toutes les 5 minutes tant que personne n'a touché « Vu ».
+  const alarme = { vus: new Set(), sonnee: new Map(), audio: null };
+  const REPETER = 5; // minutes entre deux sonneries pour le même patient
+  function preparerSon() { // le navigateur n'autorise le son qu'après un premier toucher de l'écran
+    try {
+      if (!alarme.audio) { const A = window.AudioContext || window.webkitAudioContext; if (A) alarme.audio = new A(); }
+      if (alarme.audio && alarme.audio.state === 'suspended') alarme.audio.resume();
+    } catch (e) { /* pas de son sur cet appareil */ }
+  }
+  function sonner() {
+    const a = alarme.audio;
+    if (!a || a.state !== 'running') return false;
+    [0, 0.35, 0.7, 1.4, 1.75, 2.1].forEach((d) => {
+      const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + d;
+      o.type = 'square'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.27);
+    });
+    return true;
+  }
+  function verifierAlarme() {
+    const min = minuteDe(maintenant());
+    const toutes = C.alarmes(etat.visitesJour, min);
+    const ids = new Set(toutes.map((x) => x.visite.id));
+    for (const id of [...alarme.vus]) if (!ids.has(id)) alarme.vus.delete(id);
+    for (const id of [...alarme.sonnee.keys()]) if (!ids.has(id)) alarme.sonnee.delete(id);
+    const actives = toutes.filter((x) => !alarme.vus.has(x.visite.id));
+    $('alarme').hidden = !actives.length;
+    if (!actives.length) return;
+    $('alarmeTexte').innerHTML = actives.map((x) => '<b>' + esc(x.visite.nom) + '</b> attend depuis ' + C.dureeTexte(x.minutes)).join('<br>');
+    const aSonner = actives.filter((x) => { const d = alarme.sonnee.get(x.visite.id); return d === undefined || min - d >= REPETER || min < d; });
+    if (aSonner.length && sonner()) aSonner.forEach((x) => alarme.sonnee.set(x.visite.id, min));
   }
 
   $('ajout').addEventListener('submit', async (ev) => {
@@ -435,14 +471,17 @@
     await charger();
     if (!etat.r.code) await ecranCode('creer');
     dessinerAttente();
+    document.addEventListener('pointerdown', preparerSon, true);
+    $('alarmeVu').onclick = () => { C.alarmes(etat.visitesJour, minuteDe(maintenant())).forEach((x) => alarme.vus.add(x.visite.id)); verifierAlarme(); };
     setInterval(async () => {
       verifierExpiration();
+      verifierAlarme();
       const m = maintenant();
       if (C.heureDe(m) === $('heure').textContent && C.jourISO(m) === etat.jour) return;
       if (C.jourISO(m) !== etat.jour) await charger(); // nouveau jour
       if (etat.ecran === 'attente') dessinerAttente(); else { $('heure').textContent = C.heureDe(m); majBandeau(); }
     }, 5000);
   }
-  window.APP = { demarrer, _etat: etat, _dessiner: dessinerAttente, _charger: charger };
+  window.APP = { demarrer, _etat: etat, _dessiner: dessinerAttente, _charger: charger, _alarme: alarme, _verifierAlarme: verifierAlarme };
   demarrer().catch((e) => { document.body.innerHTML = '<p class="vide">Impossible d\'ouvrir les données de la tablette : ' + esc(e.message) + '</p>'; });
 })();

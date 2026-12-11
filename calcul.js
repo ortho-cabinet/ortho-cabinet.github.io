@@ -57,6 +57,16 @@
     return { minutes: minuteActuelle - debut, avantRdv: false };
   }
 
+  // Alarme : patients qui attendent depuis ALARME_MIN minutes ou plus (ni passés, ni partis), le plus ancien d'abord.
+  const ALARME_MIN = 60;
+  function alarmes(visites, minuteActuelle) {
+    return visites.filter((v) => !v.passe && !v.parti && !v.retire)
+      .map((v) => ({ visite: v, e: attenteEnCours(v, minuteActuelle) }))
+      .filter((x) => !x.e.avantRdv && x.e.minutes >= ALARME_MIN)
+      .map((x) => ({ visite: x.visite, minutes: x.e.minutes }))
+      .sort((a, b) => b.minutes - a.minutes);
+  }
+
   function couleur(min, r) { return min > r.rouge ? 'rouge' : min > r.orange ? 'orange' : 'vert'; }
 
   function chiffres(liste, r) {
@@ -125,7 +135,7 @@
 
   const CALC = {
     jourISO, heureDe, versDate, ajouterJours, versMinutes, dateFr, dureeTexte, semaineDe,
-    normaliser, joli, cle, attente, attenteAvantDepart, attenteEnCours, couleur, bilanJour, bilanPeriode, dernierChangement, sauvegardeDue, rdvDouteux, verifierSauvegarde,
+    normaliser, joli, cle, attente, attenteAvantDepart, attenteEnCours, couleur, alarmes, ALARME_MIN, bilanJour, bilanPeriode, dernierChangement, sauvegardeDue, rdvDouteux, verifierSauvegarde,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else racine.CALC = CALC;

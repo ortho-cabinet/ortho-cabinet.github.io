@@ -83,3 +83,11 @@ tr.retire td { color: var(--doux); text-decoration: line-through; }
 .note { font-size: 13px; color: var(--orange); }
 .parti { border: 1px solid #c5ccd6; border-radius: 14px; background: #fff; color: var(--doux); font-size: 18px; font-weight: 600; padding: 16px 16px; }
 .parti:active { transform: scale(.97); }
+
+/* ---------- Alarme : un patient attend depuis une heure ---------- */
+.alarme { display: flex; align-items: center; gap: 16px; margin: 12px 18px 0; padding: 16px 20px; border-radius: 14px; background: #b3261e; color: #fff;
+  font-size: 22px; line-height: 1.4; animation: alarme 1s steps(2, start) infinite; }
+.alarme #alarmeTexte { flex: 1; }
+.alarme button { border: 0; border-radius: 12px; background: #fff; color: #b3261e; font-size: 22px; font-weight: 700; padding: 14px 30px; }
+@keyframes alarme { 50% { background: #7d150f; } }
+.patient.alarme-ligne { outline: 4px solid #b3261e; }

@@ -126,3 +126,13 @@ test('patients partis sans être vus', () => {
   assert.doesNotThrow(() => C.verifierSauvegarde(ok));
   assert.throws(() => C.verifierSauvegarde({ ...ok, visites: [{ ...ok.visites[0], parti: '10h' }] }));
 });
+
+test('alarme : patients qui attendent depuis une heure ou plus', () => {
+  const v = (id, arrivee, o = {}) => ({ id, nom: id, arrivee, ...o });
+  const liste = [v('a', '09:00'), v('b', '09:01'), v('c', '08:00', { passe: '08:30' }), v('d', '08:00', { parti: '08:40' }), v('e', '08:00', { retire: true }),
+    v('f', '08:30', { rdv: '09:30' }), v('g', '08:10')];
+  const al = C.alarmes(liste, C.versMinutes('10:00'));
+  assert.deepEqual(al.map((x) => [x.visite.id, x.minutes]), [['g', 110], ['a', 60]]); // le plus ancien d'abord ; b : 59 min ; f : compté depuis son rendez-vous
+  assert.equal(C.ALARME_MIN, 60);
+  assert.deepEqual(C.alarmes(liste, C.versMinutes('09:30')).map((x) => x.visite.id), ['g']);
+});
